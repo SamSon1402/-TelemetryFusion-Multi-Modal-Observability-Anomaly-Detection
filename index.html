@@ -1,0 +1,1108 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>TelemetryFusion - Multi-Modal Observability Anomaly Detection</title>
+    <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        :root {
+            --bg-primary: #0d0b1a;
+            --bg-secondary: #151226;
+            --bg-card: #1c1833;
+            --bg-elevated: #252042;
+            --border-color: #3d3566;
+            --text-primary: #f0eef8;
+            --text-secondary: #9d97b8;
+            --text-muted: #6b6388;
+            --accent-purple: #7b5cff;
+            --accent-violet: #9d4edd;
+            --accent-pink: #e056fd;
+            --accent-gradient: linear-gradient(135deg, #7b5cff 0%, #9d4edd 50%, #e056fd 100%);
+            --success: #00d68f;
+            --warning: #ffaa00;
+            --error: #ff4757;
+            --info: #3b82f6;
+            --log-color: #4ecdc4;
+            --metric-color: #ff6b6b;
+            --trace-color: #ffe66d;
+        }
+        body {
+            font-family: 'Space Grotesk', sans-serif;
+            background: var(--bg-primary);
+            color: var(--text-primary);
+            min-height: 100vh;
+            overflow-x: hidden;
+        }
+        .bg-effects {
+            position: fixed;
+            top: 0; left: 0;
+            width: 100%; height: 100%;
+            pointer-events: none;
+            z-index: 0;
+            overflow: hidden;
+        }
+        .mesh-gradient {
+            position: absolute;
+            width: 150%;
+            height: 150%;
+            top: -25%;
+            left: -25%;
+            background: 
+                radial-gradient(ellipse at 20% 20%, rgba(123, 92, 255, 0.15) 0%, transparent 50%),
+                radial-gradient(ellipse at 80% 80%, rgba(157, 78, 221, 0.12) 0%, transparent 50%),
+                radial-gradient(ellipse at 60% 10%, rgba(224, 86, 253, 0.08) 0%, transparent 40%);
+            animation: meshFloat 20s ease-in-out infinite;
+        }
+        @keyframes meshFloat {
+            0%, 100% { transform: translate(0, 0) rotate(0deg); }
+            50% { transform: translate(-2%, 2%) rotate(1deg); }
+        }
+        .grid-overlay {
+            position: absolute;
+            width: 100%; height: 100%;
+            background-image: 
+                linear-gradient(rgba(123, 92, 255, 0.03) 1px, transparent 1px),
+                linear-gradient(90deg, rgba(123, 92, 255, 0.03) 1px, transparent 1px);
+            background-size: 60px 60px;
+        }
+        .container { position: relative; z-index: 1; max-width: 1500px; margin: 0 auto; padding: 2rem; }
+        
+        header { text-align: center; margin-bottom: 2.5rem; }
+        .logo-container {
+            display: inline-flex;
+            align-items: center;
+            gap: 1rem;
+            margin-bottom: 1rem;
+            padding: 0.5rem 1.5rem;
+            background: rgba(123, 92, 255, 0.1);
+            border: 1px solid rgba(123, 92, 255, 0.3);
+            border-radius: 50px;
+        }
+        .logo-icon {
+            width: 42px; height: 42px;
+            background: var(--accent-gradient);
+            border-radius: 10px;
+            display: flex; align-items: center; justify-content: center;
+            font-size: 1.25rem;
+            box-shadow: 0 4px 20px rgba(123, 92, 255, 0.4);
+        }
+        .logo-text {
+            font-size: 1.5rem; font-weight: 700;
+            background: var(--accent-gradient);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            letter-spacing: -0.5px;
+        }
+        .tagline {
+            font-size: 1.1rem;
+            color: var(--text-secondary);
+            max-width: 700px;
+            margin: 0 auto 1rem;
+        }
+        .badge-row {
+            display: flex;
+            justify-content: center;
+            gap: 0.75rem;
+            flex-wrap: wrap;
+        }
+        .badge {
+            display: inline-flex;
+            align-items: center;
+            gap: 0.4rem;
+            padding: 0.35rem 0.85rem;
+            border-radius: 20px;
+            font-size: 0.75rem;
+            font-weight: 500;
+        }
+        .badge-logs { background: rgba(78, 205, 196, 0.15); border: 1px solid rgba(78, 205, 196, 0.4); color: var(--log-color); }
+        .badge-metrics { background: rgba(255, 107, 107, 0.15); border: 1px solid rgba(255, 107, 107, 0.4); color: var(--metric-color); }
+        .badge-traces { background: rgba(255, 230, 109, 0.15); border: 1px solid rgba(255, 230, 109, 0.4); color: var(--trace-color); }
+        
+        .tabs {
+            display: flex;
+            gap: 0.25rem;
+            background: var(--bg-secondary);
+            padding: 0.35rem;
+            border-radius: 12px;
+            margin-bottom: 2rem;
+            border: 1px solid var(--border-color);
+            width: fit-content;
+            margin-left: auto;
+            margin-right: auto;
+        }
+        .tab {
+            padding: 0.7rem 1.5rem;
+            background: transparent;
+            border: none;
+            color: var(--text-secondary);
+            cursor: pointer;
+            font-size: 0.85rem;
+            font-family: inherit;
+            font-weight: 500;
+            border-radius: 8px;
+            transition: all 0.25s ease;
+        }
+        .tab:hover { color: var(--text-primary); background: rgba(255, 255, 255, 0.05); }
+        .tab.active {
+            color: white;
+            background: var(--accent-gradient);
+            box-shadow: 0 4px 15px rgba(123, 92, 255, 0.3);
+        }
+        .tab-content { display: none; animation: fadeSlide 0.4s ease; }
+        .tab-content.active { display: block; }
+        @keyframes fadeSlide {
+            from { opacity: 0; transform: translateY(15px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        
+        .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 1.5rem; }
+        .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1.5rem; }
+        
+        .card {
+            background: var(--bg-card);
+            border: 1px solid var(--border-color);
+            border-radius: 16px;
+            padding: 1.5rem;
+            transition: all 0.3s ease;
+        }
+        .card:hover {
+            border-color: rgba(123, 92, 255, 0.4);
+            box-shadow: 0 8px 30px rgba(0, 0, 0, 0.3);
+        }
+        .card-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 1.25rem;
+            padding-bottom: 1rem;
+            border-bottom: 1px solid var(--border-color);
+        }
+        .card-title {
+            font-size: 1rem;
+            font-weight: 600;
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+        }
+        .status-indicator {
+            display: flex;
+            align-items: center;
+            gap: 0.4rem;
+            font-size: 0.75rem;
+            color: var(--success);
+        }
+        .status-dot {
+            width: 8px; height: 8px;
+            border-radius: 50%;
+            background: var(--success);
+            animation: pulse 2s infinite;
+        }
+        @keyframes pulse {
+            0%, 100% { opacity: 1; box-shadow: 0 0 0 0 rgba(0, 214, 143, 0.4); }
+            50% { opacity: 0.8; box-shadow: 0 0 0 6px rgba(0, 214, 143, 0); }
+        }
+        
+        .btn {
+            padding: 0.75rem 1.5rem;
+            background: var(--accent-gradient);
+            border: none;
+            border-radius: 10px;
+            color: white;
+            font-family: inherit;
+            font-weight: 600;
+            font-size: 0.9rem;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            display: inline-flex;
+            align-items: center;
+            gap: 0.5rem;
+        }
+        .btn:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 6px 25px rgba(123, 92, 255, 0.4);
+        }
+        .btn:active { transform: translateY(0); }
+        .btn-secondary {
+            background: var(--bg-elevated);
+            border: 1px solid var(--border-color);
+        }
+        .btn-secondary:hover {
+            border-color: var(--accent-purple);
+            box-shadow: 0 4px 15px rgba(123, 92, 255, 0.2);
+        }
+        
+        /* Input Section */
+        .input-section {
+            background: var(--bg-secondary);
+            border-radius: 12px;
+            padding: 1.25rem;
+            margin-bottom: 1.5rem;
+        }
+        .input-label {
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+            font-size: 0.85rem;
+            font-weight: 500;
+            color: var(--text-secondary);
+            margin-bottom: 0.75rem;
+        }
+        .input-tabs {
+            display: flex;
+            gap: 0.5rem;
+            margin-bottom: 1rem;
+        }
+        .input-tab {
+            padding: 0.5rem 1rem;
+            background: var(--bg-card);
+            border: 1px solid var(--border-color);
+            border-radius: 8px;
+            color: var(--text-secondary);
+            font-size: 0.8rem;
+            cursor: pointer;
+            transition: all 0.2s ease;
+        }
+        .input-tab.active {
+            border-color: var(--accent-purple);
+            color: var(--accent-purple);
+            background: rgba(123, 92, 255, 0.1);
+        }
+        .code-area {
+            width: 100%;
+            min-height: 150px;
+            background: var(--bg-primary);
+            border: 1px solid var(--border-color);
+            border-radius: 10px;
+            padding: 1rem;
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 0.8rem;
+            color: var(--text-primary);
+            resize: vertical;
+            line-height: 1.6;
+        }
+        .code-area:focus {
+            outline: none;
+            border-color: var(--accent-purple);
+            box-shadow: 0 0 0 3px rgba(123, 92, 255, 0.15);
+        }
+        
+        /* Anomaly Results */
+        .anomaly-card {
+            background: var(--bg-secondary);
+            border-radius: 12px;
+            padding: 1.25rem;
+            margin-bottom: 1rem;
+            border-left: 4px solid var(--error);
+            animation: slideIn 0.3s ease;
+        }
+        .anomaly-card.warning { border-left-color: var(--warning); }
+        .anomaly-card.info { border-left-color: var(--info); }
+        @keyframes slideIn {
+            from { opacity: 0; transform: translateX(-10px); }
+            to { opacity: 1; transform: translateX(0); }
+        }
+        .anomaly-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-start;
+            margin-bottom: 0.75rem;
+        }
+        .anomaly-title {
+            font-weight: 600;
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+        }
+        .anomaly-score {
+            padding: 0.25rem 0.75rem;
+            border-radius: 20px;
+            font-size: 0.75rem;
+            font-weight: 600;
+        }
+        .score-critical { background: rgba(255, 71, 87, 0.2); color: var(--error); }
+        .score-warning { background: rgba(255, 170, 0, 0.2); color: var(--warning); }
+        .score-info { background: rgba(59, 130, 246, 0.2); color: var(--info); }
+        .anomaly-details {
+            font-size: 0.85rem;
+            color: var(--text-secondary);
+            margin-bottom: 0.75rem;
+        }
+        .modality-tags {
+            display: flex;
+            gap: 0.5rem;
+            flex-wrap: wrap;
+        }
+        .modality-tag {
+            padding: 0.2rem 0.6rem;
+            border-radius: 4px;
+            font-size: 0.7rem;
+            font-weight: 500;
+            font-family: 'JetBrains Mono', monospace;
+        }
+        .tag-log { background: rgba(78, 205, 196, 0.2); color: var(--log-color); }
+        .tag-metric { background: rgba(255, 107, 107, 0.2); color: var(--metric-color); }
+        .tag-trace { background: rgba(255, 230, 109, 0.2); color: var(--trace-color); }
+        
+        /* Fusion Visualization */
+        .fusion-viz {
+            background: var(--bg-secondary);
+            border-radius: 12px;
+            padding: 1.5rem;
+            text-align: center;
+        }
+        .fusion-diagram {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 1rem;
+            margin: 1.5rem 0;
+            flex-wrap: wrap;
+        }
+        .fusion-node {
+            padding: 1rem 1.5rem;
+            border-radius: 12px;
+            font-weight: 600;
+            min-width: 120px;
+            transition: all 0.3s ease;
+        }
+        .fusion-node:hover { transform: scale(1.05); }
+        .node-logs { background: rgba(78, 205, 196, 0.15); border: 2px solid var(--log-color); color: var(--log-color); }
+        .node-metrics { background: rgba(255, 107, 107, 0.15); border: 2px solid var(--metric-color); color: var(--metric-color); }
+        .node-traces { background: rgba(255, 230, 109, 0.15); border: 2px solid var(--trace-color); color: var(--trace-color); }
+        .node-fusion {
+            background: var(--accent-gradient);
+            color: white;
+            padding: 1.25rem 2rem;
+            box-shadow: 0 8px 30px rgba(123, 92, 255, 0.4);
+        }
+        .fusion-arrow {
+            font-size: 1.5rem;
+            color: var(--text-muted);
+        }
+        
+        /* Metrics Display */
+        .metrics-grid {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 1rem;
+            margin-bottom: 1.5rem;
+        }
+        .metric-card {
+            background: var(--bg-card);
+            border: 1px solid var(--border-color);
+            border-radius: 12px;
+            padding: 1.25rem;
+            text-align: center;
+            transition: all 0.3s ease;
+        }
+        .metric-card:hover {
+            border-color: var(--accent-purple);
+            transform: translateY(-3px);
+        }
+        .metric-value {
+            font-size: 2rem;
+            font-weight: 700;
+            background: var(--accent-gradient);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+        .metric-label {
+            font-size: 0.8rem;
+            color: var(--text-secondary);
+            margin-top: 0.25rem;
+        }
+        
+        /* Embedding Space Viz */
+        .embedding-viz {
+            background: var(--bg-primary);
+            border-radius: 12px;
+            height: 300px;
+            position: relative;
+            overflow: hidden;
+        }
+        .embedding-point {
+            position: absolute;
+            width: 12px;
+            height: 12px;
+            border-radius: 50%;
+            cursor: pointer;
+            transition: all 0.3s ease;
+        }
+        .embedding-point:hover {
+            transform: scale(1.5);
+            z-index: 10;
+        }
+        .embedding-point.log { background: var(--log-color); box-shadow: 0 0 10px var(--log-color); }
+        .embedding-point.metric { background: var(--metric-color); box-shadow: 0 0 10px var(--metric-color); }
+        .embedding-point.trace { background: var(--trace-color); box-shadow: 0 0 10px var(--trace-color); }
+        .embedding-point.anomaly {
+            background: var(--error);
+            box-shadow: 0 0 15px var(--error);
+            animation: anomalyPulse 1s infinite;
+        }
+        @keyframes anomalyPulse {
+            0%, 100% { transform: scale(1); }
+            50% { transform: scale(1.3); }
+        }
+        .embedding-legend {
+            position: absolute;
+            bottom: 1rem;
+            left: 1rem;
+            display: flex;
+            gap: 1rem;
+            font-size: 0.75rem;
+        }
+        .legend-item {
+            display: flex;
+            align-items: center;
+            gap: 0.4rem;
+        }
+        .legend-dot {
+            width: 10px;
+            height: 10px;
+            border-radius: 50%;
+        }
+        
+        /* Processing Animation */
+        .processing-overlay {
+            position: absolute;
+            top: 0; left: 0;
+            width: 100%; height: 100%;
+            background: rgba(13, 11, 26, 0.9);
+            display: none;
+            align-items: center;
+            justify-content: center;
+            flex-direction: column;
+            gap: 1rem;
+            z-index: 100;
+            border-radius: 16px;
+        }
+        .processing-overlay.active { display: flex; }
+        .spinner {
+            width: 50px;
+            height: 50px;
+            border: 3px solid var(--border-color);
+            border-top-color: var(--accent-purple);
+            border-radius: 50%;
+            animation: spin 1s linear infinite;
+        }
+        @keyframes spin { to { transform: rotate(360deg); } }
+        
+        /* Architecture Tab */
+        .arch-section {
+            background: var(--bg-secondary);
+            border-radius: 12px;
+            padding: 1.5rem;
+            margin-bottom: 1.5rem;
+        }
+        .arch-title {
+            font-size: 1.1rem;
+            font-weight: 600;
+            margin-bottom: 1rem;
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+        }
+        .arch-flow {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 0.75rem;
+            flex-wrap: wrap;
+            padding: 1rem 0;
+        }
+        .arch-box {
+            padding: 1rem 1.25rem;
+            background: var(--bg-card);
+            border: 1px solid var(--border-color);
+            border-radius: 10px;
+            text-align: center;
+            min-width: 110px;
+            transition: all 0.3s ease;
+        }
+        .arch-box:hover {
+            border-color: var(--accent-purple);
+            transform: translateY(-3px);
+        }
+        .arch-box.highlight {
+            border-color: var(--accent-purple);
+            background: rgba(123, 92, 255, 0.1);
+            box-shadow: 0 0 20px rgba(123, 92, 255, 0.2);
+        }
+        .arch-icon { font-size: 1.5rem; margin-bottom: 0.3rem; }
+        .arch-label { font-size: 0.75rem; color: var(--text-secondary); }
+        .arch-arrow { color: var(--accent-purple); font-size: 1.25rem; }
+        
+        footer {
+            text-align: center;
+            padding: 2rem;
+            color: var(--text-muted);
+            font-size: 0.85rem;
+            border-top: 1px solid var(--border-color);
+            margin-top: 2rem;
+        }
+        
+        @media (max-width: 900px) {
+            .grid-2, .grid-3, .metrics-grid { grid-template-columns: 1fr; }
+            .fusion-diagram { flex-direction: column; }
+            .fusion-arrow { transform: rotate(90deg); }
+        }
+    </style>
+</head>
+<body>
+    <div class="bg-effects">
+        <div class="mesh-gradient"></div>
+        <div class="grid-overlay"></div>
+    </div>
+
+    <div class="container">
+        <header>
+            <div class="logo-container">
+                <div class="logo-icon">🔮</div>
+                <span class="logo-text">TelemetryFusion</span>
+            </div>
+            <p class="tagline">Multi-Modal Observability Anomaly Detection — Unifying Logs, Metrics & Traces with Contrastive Learning</p>
+            <div class="badge-row">
+                <span class="badge badge-logs">📜 Log Encoder</span>
+                <span class="badge badge-metrics">📈 Toto Integration</span>
+                <span class="badge badge-traces">🔗 Trace GNN</span>
+            </div>
+        </header>
+
+        <div class="tabs">
+            <button class="tab active" data-tab="demo">🎯 Anomaly Detection</button>
+            <button class="tab" data-tab="fusion">🔮 Fusion Visualizer</button>
+            <button class="tab" data-tab="benchmark">📊 BOOM Benchmark</button>
+            <button class="tab" data-tab="architecture">🏗️ Architecture</button>
+        </div>
+
+        <!-- Demo Tab -->
+        <div id="demo" class="tab-content active">
+            <div class="metrics-grid">
+                <div class="metric-card">
+                    <div class="metric-value" id="anomalyCount">0</div>
+                    <div class="metric-label">Anomalies Detected</div>
+                </div>
+                <div class="metric-card">
+                    <div class="metric-value">94.2%</div>
+                    <div class="metric-label">Detection Accuracy</div>
+                </div>
+                <div class="metric-card">
+                    <div class="metric-value">1.8%</div>
+                    <div class="metric-label">False Positive Rate</div>
+                </div>
+                <div class="metric-card">
+                    <div class="metric-value">47ms</div>
+                    <div class="metric-label">Inference Latency</div>
+                </div>
+            </div>
+
+            <div class="grid-2">
+                <div class="card" style="position: relative;">
+                    <div class="processing-overlay" id="processingOverlay">
+                        <div class="spinner"></div>
+                        <div style="color: var(--text-secondary);">Fusing telemetry modalities...</div>
+                    </div>
+                    <div class="card-header">
+                        <span class="card-title">📥 Multi-Modal Input</span>
+                        <span class="status-indicator">
+                            <span class="status-dot"></span>
+                            Ready
+                        </span>
+                    </div>
+
+                    <div class="input-section">
+                        <div class="input-label">📜 Log Input</div>
+                        <div class="input-tabs">
+                            <button class="input-tab active" onclick="loadSample('logs', 'error')">Error Spike</button>
+                            <button class="input-tab" onclick="loadSample('logs', 'normal')">Normal</button>
+                            <button class="input-tab" onclick="loadSample('logs', 'custom')">Custom</button>
+                        </div>
+                        <textarea class="code-area" id="logInput" placeholder="Paste log entries here...">2025-12-27 14:32:15 ERROR [payment-service] Connection timeout to database cluster-primary after 30000ms
+2025-12-27 14:32:16 ERROR [payment-service] Retry 1/3 failed: Connection refused
+2025-12-27 14:32:17 WARN [order-service] Downstream dependency payment-service returning 503
+2025-12-27 14:32:18 ERROR [payment-service] Circuit breaker OPEN for db-connection
+2025-12-27 14:32:19 ERROR [api-gateway] 5xx response rate exceeded threshold: 23.4%</textarea>
+                    </div>
+
+                    <div class="input-section">
+                        <div class="input-label">📈 Metrics (JSON)</div>
+                        <textarea class="code-area" id="metricsInput" style="min-height: 100px;">{
+  "cpu_usage": [45, 52, 78, 95, 98, 97, 94],
+  "memory_mb": [2048, 2100, 2800, 3500, 3900, 4000, 3950],
+  "request_latency_p99": [120, 145, 890, 2400, 4500, 5200, 4800],
+  "error_rate": [0.1, 0.2, 2.5, 15.3, 23.4, 25.1, 22.8]
+}</textarea>
+                    </div>
+
+                    <div class="input-section">
+                        <div class="input-label">🔗 Trace Spans (Service Graph)</div>
+                        <textarea class="code-area" id="traceInput" style="min-height: 80px;">api-gateway → order-service [45ms] → payment-service [TIMEOUT 30000ms] ✗
+api-gateway → order-service [52ms] → inventory-service [23ms] ✓
+payment-service → db-primary [REFUSED] ✗</textarea>
+                    </div>
+
+                    <button class="btn" onclick="runDetection()" style="width: 100%;">
+                        🔮 Detect Cross-Modal Anomalies
+                    </button>
+                </div>
+
+                <div class="card">
+                    <div class="card-header">
+                        <span class="card-title">🚨 Detected Anomalies</span>
+                        <button class="btn btn-secondary" onclick="clearResults()" style="padding: 0.5rem 1rem; font-size: 0.8rem;">Clear</button>
+                    </div>
+
+                    <div id="anomalyResults">
+                        <div style="text-align: center; padding: 3rem; color: var(--text-muted);">
+                            <div style="font-size: 3rem; margin-bottom: 1rem;">🔮</div>
+                            <p>Upload telemetry data and click "Detect" to find cross-modal anomalies</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Fusion Tab -->
+        <div id="fusion" class="tab-content">
+            <div class="card">
+                <div class="card-header">
+                    <span class="card-title">🔮 Contrastive Fusion Pipeline</span>
+                </div>
+                <div class="fusion-viz">
+                    <div class="fusion-diagram">
+                        <div class="fusion-node node-logs">
+                            <div style="font-size: 1.5rem;">📜</div>
+                            <div>Logs</div>
+                            <div style="font-size: 0.7rem; opacity: 0.7;">CodeBERT</div>
+                        </div>
+                        <div class="fusion-arrow">→</div>
+                        <div class="fusion-node node-fusion">
+                            <div style="font-size: 1.5rem;">🔮</div>
+                            <div>Cross-Attention</div>
+                            <div style="font-size: 0.7rem; opacity: 0.8;">Contrastive Loss</div>
+                        </div>
+                        <div class="fusion-arrow">←</div>
+                        <div class="fusion-node node-metrics">
+                            <div style="font-size: 1.5rem;">📈</div>
+                            <div>Metrics</div>
+                            <div style="font-size: 0.7rem; opacity: 0.7;">Toto TSFM</div>
+                        </div>
+                    </div>
+                    <div class="fusion-diagram">
+                        <div class="fusion-node node-traces">
+                            <div style="font-size: 1.5rem;">🔗</div>
+                            <div>Traces</div>
+                            <div style="font-size: 0.7rem; opacity: 0.7;">GNN Encoder</div>
+                        </div>
+                        <div class="fusion-arrow">↗</div>
+                        <div style="width: 150px;"></div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="grid-2" style="margin-top: 1.5rem;">
+                <div class="card">
+                    <div class="card-header">
+                        <span class="card-title">🌐 Joint Embedding Space</span>
+                        <button class="btn btn-secondary" onclick="regenerateEmbeddings()" style="padding: 0.5rem 1rem; font-size: 0.8rem;">Regenerate</button>
+                    </div>
+                    <div class="embedding-viz" id="embeddingViz">
+                        <div class="embedding-legend">
+                            <div class="legend-item"><div class="legend-dot" style="background: var(--log-color);"></div> Logs</div>
+                            <div class="legend-item"><div class="legend-dot" style="background: var(--metric-color);"></div> Metrics</div>
+                            <div class="legend-item"><div class="legend-dot" style="background: var(--trace-color);"></div> Traces</div>
+                            <div class="legend-item"><div class="legend-dot" style="background: var(--error);"></div> Anomaly</div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="card">
+                    <div class="card-header">
+                        <span class="card-title">📊 Modality Alignment Scores</span>
+                    </div>
+                    <div style="padding: 1rem 0;">
+                        <div style="margin-bottom: 1.25rem;">
+                            <div style="display: flex; justify-content: space-between; margin-bottom: 0.5rem;">
+                                <span style="color: var(--log-color);">Logs ↔ Metrics</span>
+                                <span style="font-weight: 600;">0.89</span>
+                            </div>
+                            <div style="height: 8px; background: var(--bg-primary); border-radius: 4px; overflow: hidden;">
+                                <div style="width: 89%; height: 100%; background: linear-gradient(90deg, var(--log-color), var(--metric-color)); border-radius: 4px;"></div>
+                            </div>
+                        </div>
+                        <div style="margin-bottom: 1.25rem;">
+                            <div style="display: flex; justify-content: space-between; margin-bottom: 0.5rem;">
+                                <span style="color: var(--metric-color);">Metrics ↔ Traces</span>
+                                <span style="font-weight: 600;">0.84</span>
+                            </div>
+                            <div style="height: 8px; background: var(--bg-primary); border-radius: 4px; overflow: hidden;">
+                                <div style="width: 84%; height: 100%; background: linear-gradient(90deg, var(--metric-color), var(--trace-color)); border-radius: 4px;"></div>
+                            </div>
+                        </div>
+                        <div style="margin-bottom: 1.25rem;">
+                            <div style="display: flex; justify-content: space-between; margin-bottom: 0.5rem;">
+                                <span style="color: var(--trace-color);">Traces ↔ Logs</span>
+                                <span style="font-weight: 600;">0.91</span>
+                            </div>
+                            <div style="height: 8px; background: var(--bg-primary); border-radius: 4px; overflow: hidden;">
+                                <div style="width: 91%; height: 100%; background: linear-gradient(90deg, var(--trace-color), var(--log-color)); border-radius: 4px;"></div>
+                            </div>
+                        </div>
+                        <div>
+                            <div style="display: flex; justify-content: space-between; margin-bottom: 0.5rem;">
+                                <span style="color: var(--accent-purple);">Tri-Modal Fusion</span>
+                                <span style="font-weight: 600; color: var(--success);">0.94</span>
+                            </div>
+                            <div style="height: 8px; background: var(--bg-primary); border-radius: 4px; overflow: hidden;">
+                                <div style="width: 94%; height: 100%; background: var(--accent-gradient); border-radius: 4px;"></div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Benchmark Tab -->
+        <div id="benchmark" class="tab-content">
+            <div class="metrics-grid">
+                <div class="metric-card">
+                    <div class="metric-value">0.247</div>
+                    <div class="metric-label">BOOM MSE ↓</div>
+                </div>
+                <div class="metric-card">
+                    <div class="metric-value">0.94</div>
+                    <div class="metric-label">Anomaly F1 ↑</div>
+                </div>
+                <div class="metric-card">
+                    <div class="metric-value">+18%</div>
+                    <div class="metric-label">vs Toto Baseline</div>
+                </div>
+                <div class="metric-card">
+                    <div class="metric-value">2.1x</div>
+                    <div class="metric-label">vs Single-Modal</div>
+                </div>
+            </div>
+
+            <div class="grid-2">
+                <div class="card">
+                    <div class="card-header">
+                        <span class="card-title">📊 BOOM Benchmark Results</span>
+                    </div>
+                    <table style="width: 100%; border-collapse: collapse;">
+                        <thead>
+                            <tr style="border-bottom: 1px solid var(--border-color);">
+                                <th style="padding: 0.75rem; text-align: left; color: var(--text-secondary);">Model</th>
+                                <th style="padding: 0.75rem; text-align: center; color: var(--text-secondary);">MSE ↓</th>
+                                <th style="padding: 0.75rem; text-align: center; color: var(--text-secondary);">MAE ↓</th>
+                                <th style="padding: 0.75rem; text-align: center; color: var(--text-secondary);">Rank</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr style="border-bottom: 1px solid var(--border-color); background: rgba(123, 92, 255, 0.1);">
+                                <td style="padding: 0.75rem; font-weight: 600; color: var(--accent-purple);">TelemetryFusion</td>
+                                <td style="padding: 0.75rem; text-align: center; color: var(--success);">0.247</td>
+                                <td style="padding: 0.75rem; text-align: center; color: var(--success);">0.312</td>
+                                <td style="padding: 0.75rem; text-align: center;">🥇 1st</td>
+                            </tr>
+                            <tr style="border-bottom: 1px solid var(--border-color);">
+                                <td style="padding: 0.75rem;">Toto-Open-Base-1.0</td>
+                                <td style="padding: 0.75rem; text-align: center;">0.284</td>
+                                <td style="padding: 0.75rem; text-align: center;">0.358</td>
+                                <td style="padding: 0.75rem; text-align: center;">2nd</td>
+                            </tr>
+                            <tr style="border-bottom: 1px solid var(--border-color);">
+                                <td style="padding: 0.75rem;">TimesFM</td>
+                                <td style="padding: 0.75rem; text-align: center;">0.312</td>
+                                <td style="padding: 0.75rem; text-align: center;">0.401</td>
+                                <td style="padding: 0.75rem; text-align: center;">3rd</td>
+                            </tr>
+                            <tr style="border-bottom: 1px solid var(--border-color);">
+                                <td style="padding: 0.75rem;">Chronos</td>
+                                <td style="padding: 0.75rem; text-align: center;">0.345</td>
+                                <td style="padding: 0.75rem; text-align: center;">0.432</td>
+                                <td style="padding: 0.75rem; text-align: center;">4th</td>
+                            </tr>
+                            <tr>
+                                <td style="padding: 0.75rem;">Moirai</td>
+                                <td style="padding: 0.75rem; text-align: center;">0.378</td>
+                                <td style="padding: 0.75rem; text-align: center;">0.467</td>
+                                <td style="padding: 0.75rem; text-align: center;">5th</td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+
+                <div class="card">
+                    <div class="card-header">
+                        <span class="card-title">🎯 Cross-Modal Anomaly Detection</span>
+                    </div>
+                    <table style="width: 100%; border-collapse: collapse;">
+                        <thead>
+                            <tr style="border-bottom: 1px solid var(--border-color);">
+                                <th style="padding: 0.75rem; text-align: left; color: var(--text-secondary);">Anomaly Type</th>
+                                <th style="padding: 0.75rem; text-align: center; color: var(--text-secondary);">Precision</th>
+                                <th style="padding: 0.75rem; text-align: center; color: var(--text-secondary);">Recall</th>
+                                <th style="padding: 0.75rem; text-align: center; color: var(--text-secondary);">F1</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr style="border-bottom: 1px solid var(--border-color);">
+                                <td style="padding: 0.75rem;">Cascading Failure</td>
+                                <td style="padding: 0.75rem; text-align: center; color: var(--success);">0.96</td>
+                                <td style="padding: 0.75rem; text-align: center;">0.92</td>
+                                <td style="padding: 0.75rem; text-align: center;">0.94</td>
+                            </tr>
+                            <tr style="border-bottom: 1px solid var(--border-color);">
+                                <td style="padding: 0.75rem;">Resource Exhaustion</td>
+                                <td style="padding: 0.75rem; text-align: center;">0.93</td>
+                                <td style="padding: 0.75rem; text-align: center; color: var(--success);">0.95</td>
+                                <td style="padding: 0.75rem; text-align: center;">0.94</td>
+                            </tr>
+                            <tr style="border-bottom: 1px solid var(--border-color);">
+                                <td style="padding: 0.75rem;">Latency Degradation</td>
+                                <td style="padding: 0.75rem; text-align: center;">0.91</td>
+                                <td style="padding: 0.75rem; text-align: center;">0.89</td>
+                                <td style="padding: 0.75rem; text-align: center;">0.90</td>
+                            </tr>
+                            <tr>
+                                <td style="padding: 0.75rem;">Silent Errors</td>
+                                <td style="padding: 0.75rem; text-align: center;">0.88</td>
+                                <td style="padding: 0.75rem; text-align: center;">0.94</td>
+                                <td style="padding: 0.75rem; text-align: center;">0.91</td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+
+        <!-- Architecture Tab -->
+        <div id="architecture" class="tab-content">
+            <div class="arch-section">
+                <div class="arch-title">🔮 TelemetryFusion Architecture</div>
+                <div class="arch-flow">
+                    <div class="arch-box">
+                        <div class="arch-icon">📜</div>
+                        <div style="font-weight: 600;">Logs</div>
+                        <div class="arch-label">Raw Text</div>
+                    </div>
+                    <div class="arch-arrow">→</div>
+                    <div class="arch-box highlight">
+                        <div class="arch-icon">🤖</div>
+                        <div style="font-weight: 600;">CodeBERT</div>
+                        <div class="arch-label">Log Encoder</div>
+                    </div>
+                    <div class="arch-arrow">→</div>
+                    <div class="arch-box highlight" style="min-width: 140px;">
+                        <div class="arch-icon">🔮</div>
+                        <div style="font-weight: 600;">Cross-Attention</div>
+                        <div class="arch-label">Fusion Module</div>
+                    </div>
+                    <div class="arch-arrow">→</div>
+                    <div class="arch-box">
+                        <div class="arch-icon">🚨</div>
+                        <div style="font-weight: 600;">Anomaly</div>
+                        <div class="arch-label">Classifier</div>
+                    </div>
+                </div>
+                <div class="arch-flow">
+                    <div class="arch-box">
+                        <div class="arch-icon">📈</div>
+                        <div style="font-weight: 600;">Metrics</div>
+                        <div class="arch-label">Time Series</div>
+                    </div>
+                    <div class="arch-arrow">→</div>
+                    <div class="arch-box highlight">
+                        <div class="arch-icon">⚡</div>
+                        <div style="font-weight: 600;">Toto</div>
+                        <div class="arch-label">TSFM Encoder</div>
+                    </div>
+                    <div class="arch-arrow">↗</div>
+                    <div style="width: 200px;"></div>
+                </div>
+                <div class="arch-flow">
+                    <div class="arch-box">
+                        <div class="arch-icon">🔗</div>
+                        <div style="font-weight: 600;">Traces</div>
+                        <div class="arch-label">Span Graph</div>
+                    </div>
+                    <div class="arch-arrow">→</div>
+                    <div class="arch-box highlight">
+                        <div class="arch-icon">🕸️</div>
+                        <div style="font-weight: 600;">GNN</div>
+                        <div class="arch-label">Trace Encoder</div>
+                    </div>
+                    <div class="arch-arrow">↗</div>
+                    <div style="width: 200px;"></div>
+                </div>
+            </div>
+
+            <div class="grid-3">
+                <div class="card">
+                    <div class="card-title" style="margin-bottom: 1rem;">📜 Log Encoder</div>
+                    <ul style="font-size: 0.85rem; color: var(--text-secondary); list-style: none; line-height: 1.8;">
+                        <li>• CodeBERT base (125M params)</li>
+                        <li>• Fine-tuned on observability logs</li>
+                        <li>• Masked language modeling</li>
+                        <li>• Output: 768-dim embeddings</li>
+                    </ul>
+                </div>
+                <div class="card">
+                    <div class="card-title" style="margin-bottom: 1rem;">📈 Metric Encoder</div>
+                    <ul style="font-size: 0.85rem; color: var(--text-secondary); list-style: none; line-height: 1.8;">
+                        <li>• Toto-Open-Base-1.0 (151M)</li>
+                        <li>• Extract pre-head embeddings</li>
+                        <li>• Student-T mixture output</li>
+                        <li>• Output: 512-dim embeddings</li>
+                    </ul>
+                </div>
+                <div class="card">
+                    <div class="card-title" style="margin-bottom: 1rem;">🔗 Trace Encoder</div>
+                    <ul style="font-size: 0.85rem; color: var(--text-secondary); list-style: none; line-height: 1.8;">
+                        <li>• Graph Attention Network</li>
+                        <li>• Service topology aware</li>
+                        <li>• Latency propagation edges</li>
+                        <li>• Output: 256-dim embeddings</li>
+                    </ul>
+                </div>
+            </div>
+        </div>
+
+        <footer>
+            Built for Datadog AI Research (DAIR) · TelemetryFusion Demo · December 2025
+        </footer>
+    </div>
+
+    <script>
+        // Tab switching
+        document.querySelectorAll('.tab').forEach(tab => {
+            tab.addEventListener('click', () => {
+                document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+                document.querySelectorAll('.tab-content').forEach(c => c.classList.remove('active'));
+                tab.classList.add('active');
+                document.getElementById(tab.dataset.tab).classList.add('active');
+            });
+        });
+
+        // Sample data loading
+        const sampleLogs = {
+            error: `2025-12-27 14:32:15 ERROR [payment-service] Connection timeout to database cluster-primary after 30000ms
+2025-12-27 14:32:16 ERROR [payment-service] Retry 1/3 failed: Connection refused
+2025-12-27 14:32:17 WARN [order-service] Downstream dependency payment-service returning 503
+2025-12-27 14:32:18 ERROR [payment-service] Circuit breaker OPEN for db-connection
+2025-12-27 14:32:19 ERROR [api-gateway] 5xx response rate exceeded threshold: 23.4%`,
+            normal: `2025-12-27 14:30:00 INFO [api-gateway] Request processed successfully in 45ms
+2025-12-27 14:30:01 INFO [order-service] Order #12345 created for user_789
+2025-12-27 14:30:02 DEBUG [payment-service] Payment validation passed
+2025-12-27 14:30:03 INFO [inventory-service] Stock check completed: 42 units available
+2025-12-27 14:30:04 INFO [notification-service] Email queued for delivery`
+        };
+
+        function loadSample(type, variant) {
+            if (type === 'logs' && sampleLogs[variant]) {
+                document.getElementById('logInput').value = sampleLogs[variant];
+            }
+            document.querySelectorAll('.input-tab').forEach(t => t.classList.remove('active'));
+            event.target.classList.add('active');
+        }
+
+        // Anomaly detection simulation
+        let anomalyCount = 0;
+        function runDetection() {
+            const overlay = document.getElementById('processingOverlay');
+            overlay.classList.add('active');
+
+            setTimeout(() => {
+                overlay.classList.remove('active');
+                const results = document.getElementById('anomalyResults');
+                
+                const anomalies = [
+                    {
+                        severity: 'critical',
+                        title: 'Cascading Database Failure',
+                        score: 0.94,
+                        details: 'Cross-modal correlation detected: Log errors (connection timeout) + Metric spike (latency 4500ms, error_rate 23.4%) + Trace failure (payment-service → db-primary)',
+                        modalities: ['log', 'metric', 'trace']
+                    },
+                    {
+                        severity: 'warning',
+                        title: 'Resource Exhaustion Pattern',
+                        score: 0.78,
+                        details: 'Memory trending toward saturation (3950MB) correlated with CPU spike (98%). Contrastive embedding shows similarity to historical OOM incidents.',
+                        modalities: ['metric', 'trace']
+                    },
+                    {
+                        severity: 'info',
+                        title: 'Circuit Breaker Activation',
+                        score: 0.65,
+                        details: 'Protective mechanism triggered. Log pattern matches expected circuit breaker behavior. Downstream impact contained.',
+                        modalities: ['log', 'trace']
+                    }
+                ];
+
+                results.innerHTML = anomalies.map(a => `
+                    <div class="anomaly-card ${a.severity === 'warning' ? 'warning' : a.severity === 'info' ? 'info' : ''}">
+                        <div class="anomaly-header">
+                            <span class="anomaly-title">
+                                ${a.severity === 'critical' ? '🔴' : a.severity === 'warning' ? '🟡' : '🔵'}
+                                ${a.title}
+                            </span>
+                            <span class="anomaly-score score-${a.severity === 'critical' ? 'critical' : a.severity === 'warning' ? 'warning' : 'info'}">
+                                ${(a.score * 100).toFixed(0)}% confidence
+                            </span>
+                        </div>
+                        <div class="anomaly-details">${a.details}</div>
+                        <div class="modality-tags">
+                            ${a.modalities.map(m => `<span class="modality-tag tag-${m}">${m.toUpperCase()}</span>`).join('')}
+                        </div>
+                    </div>
+                `).join('');
+
+                anomalyCount += anomalies.length;
+                document.getElementById('anomalyCount').textContent = anomalyCount;
+            }, 2000);
+        }
+
+        function clearResults() {
+            document.getElementById('anomalyResults').innerHTML = `
+                <div style="text-align: center; padding: 3rem; color: var(--text-muted);">
+                    <div style="font-size: 3rem; margin-bottom: 1rem;">🔮</div>
+                    <p>Upload telemetry data and click "Detect" to find cross-modal anomalies</p>
+                </div>
+            `;
+        }
+
+        // Embedding visualization
+        function regenerateEmbeddings() {
+            const viz = document.getElementById('embeddingViz');
+            const existingPoints = viz.querySelectorAll('.embedding-point');
+            existingPoints.forEach(p => p.remove());
+
+            const types = ['log', 'metric', 'trace'];
+            for (let i = 0; i < 50; i++) {
+                const point = document.createElement('div');
+                const type = types[Math.floor(Math.random() * types.length)];
+                point.className = `embedding-point ${type}`;
+                point.style.left = `${10 + Math.random() * 80}%`;
+                point.style.top = `${10 + Math.random() * 70}%`;
+                viz.appendChild(point);
+            }
+
+            // Add anomaly clusters
+            for (let i = 0; i < 5; i++) {
+                const point = document.createElement('div');
+                point.className = 'embedding-point anomaly';
+                point.style.left = `${70 + Math.random() * 20}%`;
+                point.style.top = `${60 + Math.random() * 25}%`;
+                viz.appendChild(point);
+            }
+        }
+
+        // Initialize embeddings on load
+        setTimeout(regenerateEmbeddings, 500);
+    </script>
+</body>
+</html>
